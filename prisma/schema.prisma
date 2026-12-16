@@ -1,0 +1,240 @@
+// NovaNest ERP — Prisma Schema
+// All money fields: BigInt (LKR cents). All ids: UUID.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── ENUMS ────────────────────────────────────────────────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  INACTIVE
+}
+
+enum PaymentMethod {
+  SMART_PAYMENT_PLAN
+  INTEREST_FREE_PAYMENT_PLAN
+  HYBRID_PAYMENT_PLAN
+  INVESTMENT_PLAN
+}
+
+enum CustomerFileStatus {
+  OPEN
+  IN_REVIEW
+  COMPLETE
+  ARCHIVED
+}
+
+enum DocumentReceivedStatus {
+  PENDING   // not yet assessed
+  YES       // received
+  NO        // not received
+  NA        // not applicable
+}
+
+// ─── IDENTITY & ACCESS ────────────────────────────────────────────────────────
+
+model Role {
+  id          String           @id @default(uuid())
+  name        String           @unique
+  description String?
+  permissions RolePermission[]
+  users       User[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model RolePermission {
+  roleId     String
+  permission String
+  role       Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permission])
+}
+
+model User {
+  id               String    @id @default(uuid())
+  employeeId       String?   @unique
+  name             String
+  email            String    @unique
+  passwordHash     String
+  phone            String?
+  roleId           String
+  role             Role      @relation(fields: [roleId], references: [id])
+  status           UserStatus @default(ACTIVE)
+  lastLoginAt      DateTime?
+  failedLoginCount Int       @default(0)
+  lockedUntil      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  refreshTokens    RefreshToken[]
+  auditLogs        AuditLog[]
+  createdFiles     CustomerFile[]  @relation("FileCreatedBy")
+  salesFiles       CustomerFile[]  @relation("FileSalesExec")
+}
+
+model RefreshToken {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  replacedById String?
+  ip          String?
+  userAgent   String?
+  createdAt   DateTime  @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String?
+  before     Json?
+  after      Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// ─── CUSTOMER FILE MODULE ────────────────────────────────────────────────────
+
+model CustomerFile {
+  id              String             @id @default(uuid())
+  fileReferenceNo String             @unique
+  
+  // Customer identity
+  fullName        String
+  nicPassport     String
+  dob             String?
+  nationality     String?
+  maritalStatus   String?
+
+  // Contact
+  permanentAddress      String?
+  correspondenceAddress String?
+  mobileNo              String
+  email                 String?
+
+  // Employment
+  occupation       String?
+  employerBusiness String?
+  businessAddress  String?
+  monthlyIncome    String?
+  sourceOfFunds    String?
+
+  // Next of kin
+  kinName         String?
+  kinRelationship String?
+  kinContact      String?
+
+  // Co-applicant
+  hasCoApplicant  Boolean @default(false)
+  coApplicantData Json?   // stored as JSON: CoApplicant object
+
+  // Property
+  projectName     String
+  unitLotNo       String
+  unitType        String?
+  grossFloorArea  String?
+
+  // Pricing (stored as cents for precision; display strings also stored for form rendering)
+  listedSellingPriceCents  BigInt  @default(0)
+  discountAmountCents      BigInt  @default(0)
+  netSellingPriceCents     BigInt  @default(0)
+  // Human-readable strings as entered (preserved for form rendering)
+  listedSellingPriceDisplay  String?
+  discountAmountDisplay      String?
+  netSellingPriceDisplay     String?
+  discountFormRef            String?
+
+  // Payment
+  paymentMethod         PaymentMethod @default(SMART_PAYMENT_PLAN)
+  financialInstitution  String?
+  loanAmountDisplay     String?
+
+  // Reservation
+  reservationAmountDisplay String?
+  reservationDate          DateTime?
+  spAgreementNo            String?
+  dateOfAgreement          DateTime?
+
+  // FM-003 schedule (date or "attached" per row)
+  payment10Mode  String?   // 'date' | 'attached'
+  payment10Date  String?
+  payment20Mode  String?
+  payment20Date  String?
+  payment70Mode  String?
+  payment70Date  String?
+
+  // FM-005 instruction sheet schedule (manual amount+date or "attached")
+  is10Mode    String?   // 'manual' | 'attached'
+  is10Amount  String?
+  is10Date    String?
+  is20Mode    String?
+  is20Amount  String?
+  is20Date    String?
+  is70Mode    String?
+  is70Amount  String?
+  is70Date    String?
+
+  // FM-003 page 2 additional terms (optional free text)
+  additionalTermsHeading  String?
+  additionalTermsBody     String?
+
+  // Admin
+  salesExecutiveName String?
+  compiledByName     String?
+  requestDate        DateTime @default(now())
+
+  // Status
+  status    CustomerFileStatus @default(OPEN)
+  completedAt DateTime?
+
+  // Relations
+  checklistItems CustomerFileItem[]
+  createdById    String
+  createdBy      User   @relation("FileCreatedBy", fields: [createdById], references: [id])
+  salesExecId    String?
+  salesExec      User?  @relation("FileSalesExec", fields: [salesExecId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([nicPassport])
+  @@index([projectName, unitLotNo])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model CustomerFileItem {
+  id             String                @id @default(uuid())
+  customerFileId String
+  customerFile   CustomerFile          @relation(fields: [customerFileId], references: [id], onDelete: Cascade)
+  itemNo         Int
+  section        String                // A–F
+  label          String
+  applicableTo   String
+  received       DocumentReceivedStatus @default(PENDING)
+  dateReceived   DateTime?
+  notes          String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@unique([customerFileId, itemNo])
+  @@index([customerFileId])
+}

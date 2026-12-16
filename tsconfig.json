@@ -12,9 +12,7 @@
     "moduleResolution": "node",
     "baseUrl": ".",
     "paths": {
-      "@/*":             ["./src/*"],
-      "@prisma/client":  ["../node_modules/@prisma/client"],
-      "@prisma/client/*":["../node_modules/@prisma/client/*"]
+      "@/*": ["./src/*"]
     },
     "noUnusedLocals": false,
     "noUnusedParameters": false
