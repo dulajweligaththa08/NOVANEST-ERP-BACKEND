@@ -16,6 +16,7 @@ BigInt.prototype.toJSON = function () { return this.toString() }
 // ── Module routers ────────────────────────────────────────────────────────────
 import customerFileRouter from './modules/customer-files/routes/customerFile.routes'
 import authRouter         from './modules/auth/auth.routes'
+import adminRouter        from './modules/admin/admin.routes'
 
 const app = express()
 
@@ -49,6 +50,7 @@ app.get('/health', (_req, res) =>
 const v1 = express.Router()
 v1.use('/auth',           authRouter)
 v1.use('/customer-files', customerFileRouter)
+v1.use('/admin',          adminRouter)
 // Future modules added here: v1.use('/bookings', bookingRouter) etc.
 
 app.use('/v1', v1)

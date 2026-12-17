@@ -1,5 +1,6 @@
-// NovaNest ERP — Prisma Schema
+// NovaNest ERP - Prisma Schema
 // All money fields: BigInt (LKR cents). All ids: UUID.
+// Admin section: RoleVisibility, SystemSetting
 
 generator client {
   provider = "prisma-client-js"
@@ -10,7 +11,7 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-// ─── ENUMS ────────────────────────────────────────────────────────────────────
+// --- ENUMS ---
 
 enum UserStatus {
   ACTIVE
@@ -39,14 +40,15 @@ enum DocumentReceivedStatus {
   NA        // not applicable
 }
 
-// ─── IDENTITY & ACCESS ────────────────────────────────────────────────────────
+// --- IDENTITY & ACCESS ---
 
 model Role {
   id          String           @id @default(uuid())
   name        String           @unique
   description String?
-  permissions RolePermission[]
-  users       User[]
+  permissions  RolePermission[]
+  users        User[]
+  visibility   RoleVisibility[]
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 }
@@ -111,13 +113,13 @@ model AuditLog {
   @@index([createdAt])
 }
 
-// ─── CUSTOMER FILE MODULE ────────────────────────────────────────────────────
+// --- CUSTOMER FILE MODULE ---
 
 model CustomerFile {
   id              String             @id @default(uuid())
   fileReferenceNo String             @unique
   
-  // Customer identity
+  // --- IDENTITY & ACCESS ---
   fullName        String
   nicPassport     String
   dob             String?
@@ -226,7 +228,7 @@ model CustomerFileItem {
   customerFileId String
   customerFile   CustomerFile          @relation(fields: [customerFileId], references: [id], onDelete: Cascade)
   itemNo         Int
-  section        String                // A–F
+  section        String                // Aâ€“F
   label          String
   applicableTo   String
   received       DocumentReceivedStatus @default(PENDING)
@@ -237,4 +239,35 @@ model CustomerFileItem {
 
   @@unique([customerFileId, itemNo])
   @@index([customerFileId])
+}
+
+// --- ADMIN: ROLE VISIBILITY ---
+// Controls which UI elements each role can see (dashboard cards, module landing
+// cards, section nav items).
+// scope values: 'dashboard' | 'module_landing' | 'section_nav'
+// moduleKey   : 'crm' | 'sales' | 'properties' | 'finance' | 'hr' | 'documents'
+//               'reports' | 'admin'
+// context     : for section_nav only â€” the section key (e.g. 'sales')
+//               for module_landing  â€” the parent module key (e.g. 'sales')
+model RoleVisibility {
+  id         String  @id @default(uuid())
+  roleId     String
+  role       Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  scope      String  // 'dashboard' | 'module_landing' | 'section_nav'
+  moduleKey  String  // e.g. 'crm', 'sales/customer-files', 'sales'
+  context    String? // parent module key when scope = 'section_nav' or 'module_landing'
+  visible    Boolean @default(true)
+
+  @@unique([roleId, scope, moduleKey, context])
+  @@index([roleId])
+}
+
+// --- ADMIN: SYSTEM SETTINGS ---
+// Key/value store for runtime-configurable settings.
+// key examples: 'smtp.host', 'smtp.port', 'storage.provider', 'branding.companyName'
+model SystemSetting {
+  key        String   @id
+  value      Json
+  updatedAt  DateTime @updatedAt
+  updatedById String?
 }

@@ -56,6 +56,17 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
 
     const permissions = user.role.permissions.map(p => p.permission)
 
+    // Load role visibility for UI access control
+    const visibilityRows = await prisma.roleVisibility.findMany({
+      where: { roleId: user.roleId },
+    })
+    // Build a flat map: `${scope}:${moduleKey}:${context ?? ''}` -> visible
+    const visibility: Record<string, boolean> = {}
+    for (const row of visibilityRows) {
+      const key = `${row.scope}:${row.moduleKey}:${row.context ?? ''}`
+      visibility[key] = row.visible
+    }
+
     const accessToken = jwt.sign(
       { sub: user.id, role: user.role.name, permissions },
       env.JWT_ACCESS_SECRET,
@@ -65,11 +76,12 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
     return sendOk(res, {
       accessToken,
       user: {
-        id:    user.id,
-        name:  user.name,
-        email: user.email,
-        role:  user.role.name,
+        id:         user.id,
+        name:       user.name,
+        email:      user.email,
+        role:       user.role.name,
         permissions,
+        visibility,
       },
     })
   } catch (err) { next(err) }
