@@ -228,7 +228,7 @@ model CustomerFileItem {
   customerFileId String
   customerFile   CustomerFile          @relation(fields: [customerFileId], references: [id], onDelete: Cascade)
   itemNo         Int
-  section        String                // Aâ€“F
+  section        String                // AÃ¢â‚¬â€œF
   label          String
   applicableTo   String
   received       DocumentReceivedStatus @default(PENDING)
@@ -247,15 +247,15 @@ model CustomerFileItem {
 // scope values: 'dashboard' | 'module_landing' | 'section_nav'
 // moduleKey   : 'crm' | 'sales' | 'properties' | 'finance' | 'hr' | 'documents'
 //               'reports' | 'admin'
-// context     : for section_nav only â€” the section key (e.g. 'sales')
-//               for module_landing  â€” the parent module key (e.g. 'sales')
+// context     : for section_nav only Ã¢â‚¬â€ the section key (e.g. 'sales')
+//               for module_landing  Ã¢â‚¬â€ the parent module key (e.g. 'sales')
 model RoleVisibility {
   id         String  @id @default(uuid())
   roleId     String
   role       Role    @relation(fields: [roleId], references: [id], onDelete: Cascade)
   scope      String  // 'dashboard' | 'module_landing' | 'section_nav'
   moduleKey  String  // e.g. 'crm', 'sales/customer-files', 'sales'
-  context    String? // parent module key when scope = 'section_nav' or 'module_landing'
+  context    String  @default("") // parent module key when scope = 'section_nav' or 'module_landing'
   visible    Boolean @default(true)
 
   @@unique([roleId, scope, moduleKey, context])
