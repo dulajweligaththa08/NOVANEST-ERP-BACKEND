@@ -1,6 +1,7 @@
 # Render Blueprint — NovaNest ERP API
 # Deploy: Render Dashboard → New → Blueprint → select this repo.
 services:
+  # ── Main API ───────────────────────────────────────────────────────────────
   - type: web
     name: novanest-erp-api
     runtime: node
@@ -25,3 +26,36 @@ services:
         value: "7"
       - key: FRONTEND_URL
         sync: false          # set in dashboard — your Netlify site URL
+
+  # ── Keep-alive cron ────────────────────────────────────────────────────────
+  # Pings /health every 10 minutes during office hours (06:00–20:00 UTC+5:30
+  # = 00:30–14:30 UTC) to prevent the free web service from spinning down.
+  # Runs Mon–Fri only to stay well within the 750 free hours/month limit.
+  #
+  # Cron schedule breakdown:  */10 0-14 * * 1-5
+  #   */10   — every 10 minutes
+  #   0-14   — UTC hours 0 through 14  (covers 05:30–20:00 Sri Lanka time)
+  #   *      — every day of month
+  #   *      — every month
+  #   1-5    — Monday through Friday
+  - type: cron
+    name: novanest-erp-keepalive
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    schedule: "*/10 0-14 * * 1-5"
+    buildCommand: npm ci
+    startCommand: >
+      node -e "
+        const https = require('https');
+        const url = process.env.API_URL;
+        if (!url) { console.error('API_URL not set'); process.exit(1); }
+        https.get(url, res => {
+          console.log('keep-alive ping:', res.statusCode, new Date().toISOString());
+          process.exit(res.statusCode === 200 ? 0 : 1);
+        }).on('error', e => { console.error('ping failed:', e.message); process.exit(1); });
+      "
+    envVars:
+      - key: API_URL
+        sync: false   # set in dashboard — e.g. https://novanest-erp-api.onrender.com/health
